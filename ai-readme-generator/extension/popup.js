@@ -1,4 +1,3 @@
-
 const inspectButton = document.getElementById("inspectButton");
 const repoName = document.getElementById("repoName");
 const repoLink = document.getElementById("repoLink");
@@ -10,16 +9,84 @@ const languageList = document.getElementById("languageList");
 const importantFileList = document.getElementById("importantFileList");
 const truncatedNotice = document.getElementById("truncatedNotice");
 
-// New README elements
 const generateReadmeButton = document.getElementById("generateReadmeButton");
 const readmeSection = document.getElementById("readmeSection");
 const readmePreview = document.getElementById("readmePreview");
+const copyButton = document.getElementById("copyButton");
+const copyStatus = document.getElementById("copyStatus");
 const downloadButton = document.getElementById("downloadButton");
+
+// Activity panel elements
+const activity = document.getElementById("activity");
+const activityIcon = document.getElementById("activityIcon");
+const activityTitle = document.getElementById("activityTitle");
+const activityMessage = document.getElementById("activityMessage");
+const activityTimer = document.getElementById("activityTimer");
 
 const API_URL = "http://127.0.0.1:8000";
 
 let generatedReadme = "";
 let currentRepository = "";
+let generationStartedAt = 0;
+let timerInterval = null;
+
+// Show the animated spinner and start the elapsed-time counter.
+function startActivity(title, message) {
+  stopActivityTimer();
+  generationStartedAt = Date.now();
+
+  activity.hidden = false;
+  activity.className = "activity";
+  activityIcon.className = "activity-icon loading";
+  activityIcon.replaceChildren();
+
+  const spinner = document.createElement("span");
+  spinner.className = "spinner";
+  activityIcon.appendChild(spinner);
+
+  activityTitle.textContent = title;
+  activityMessage.textContent = message;
+  updateElapsedTime();
+  timerInterval = setInterval(updateElapsedTime, 1000);
+}
+
+function updateActivity(title, message) {
+  activityTitle.textContent = title;
+  activityMessage.textContent = message;
+}
+
+function updateElapsedTime() {
+  if (!generationStartedAt) return;
+
+  const elapsedSeconds = Math.floor((Date.now() - generationStartedAt) / 1000);
+  const minutes = String(Math.floor(elapsedSeconds / 60)).padStart(2, "0");
+  const seconds = String(elapsedSeconds % 60).padStart(2, "0");
+  activityTimer.textContent = `${minutes}:${seconds}`;
+}
+
+function stopActivityTimer() {
+  if (timerInterval !== null) {
+    clearInterval(timerInterval);
+    timerInterval = null;
+  }
+}
+
+function finishActivity(state, title, message) {
+  updateElapsedTime();
+  stopActivityTimer();
+
+  activity.hidden = false;
+  activity.className = `activity ${state}`;
+  activityIcon.className = `activity-icon ${state}`;
+  activityIcon.textContent = state === "success" ? "✓" : "!";
+  activityTitle.textContent = title;
+  activityMessage.textContent = message;
+}
+
+function hideActivity() {
+  stopActivityTimer();
+  activity.hidden = true;
+}
 
 // Analyze the current GitHub repository
 inspectButton.addEventListener("click", async () => {
@@ -40,10 +107,7 @@ inspectButton.addEventListener("click", async () => {
 
     const currentUrl = new URL(tab.url);
 
-    if (
-      currentUrl.hostname !== "github.com" ||
-      currentUrl.protocol !== "https:"
-    ) {
+    if (currentUrl.hostname !== "github.com" || currentUrl.protocol !== "https:") {
       throw new Error("Please open a GitHub repository page first.");
     }
 
@@ -67,7 +131,6 @@ inspectButton.addEventListener("click", async () => {
     repoLink.hidden = false;
 
     fileCount.textContent = data.total_files ?? 0;
-
     languageList.replaceChildren();
     importantFileList.replaceChildren();
 
@@ -92,10 +155,7 @@ inspectButton.addEventListener("click", async () => {
       }
 
       if (importantFiles.length > 30) {
-        addListItem(
-          importantFileList,
-          `And ${importantFiles.length - 30} more files...`
-        );
+        addListItem(importantFileList, `And ${importantFiles.length - 30} more files...`);
       }
     }
 
@@ -106,7 +166,11 @@ inspectButton.addEventListener("click", async () => {
     generatedReadme = "";
     readmePreview.textContent = "";
     readmeSection.hidden = true;
+    copyButton.disabled = true;
     downloadButton.disabled = true;
+    copyStatus.textContent = "";
+    copyButton.textContent = "Copy README";
+    copyButton.classList.remove("copied");
 
     status.textContent = data.message || "Analysis complete.";
   } catch (error) {
@@ -117,15 +181,19 @@ inspectButton.addEventListener("click", async () => {
   }
 });
 
-// Generate README using Gemini through your backend
-
+// Generate README using Gemini through your backend.
 generateReadmeButton.addEventListener("click", async () => {
   generateReadmeButton.disabled = true;
+  inspectButton.disabled = true;
   downloadButton.disabled = true;
   readmeSection.hidden = true;
+  generatedReadme = "";
+
+  startActivity("Preparing your README...", "Checking the current GitHub repository.");
+  status.textContent = "Preparing README generation...";
 
   try {
-    // Step 1: Get the repository URL
+    // Step 1: Get the repository URL.
     let repositoryUrl = currentRepository;
 
     if (!repositoryUrl) {
@@ -140,17 +208,15 @@ generateReadmeButton.addEventListener("click", async () => {
 
       const url = new URL(tab.url);
 
-      if (
-        url.hostname !== "github.com" ||
-        url.protocol !== "https:"
-      ) {
+      if (url.hostname !== "github.com" || url.protocol !== "https:") {
         throw new Error("Please open a GitHub repository page first.");
       }
 
       repositoryUrl = tab.url;
     }
 
-    // Step 2: Index the repository automatically
+    // Step 2: Index the repository automatically.
+    updateActivity("Indexing repository...", "Reading repository files and preparing project context.");
     status.textContent = "Indexing repository...";
 
     const indexResponse = await fetch(`${API_URL}/index-repo`, {
@@ -164,14 +230,13 @@ generateReadmeButton.addEventListener("click", async () => {
     const indexData = await indexResponse.json();
 
     if (!indexResponse.ok) {
-      throw new Error(
-        indexData.detail || "Repository indexing failed."
-      );
+      throw new Error(indexData.detail || "Repository indexing failed.");
     }
 
     console.log("Repository indexing successful:", indexData);
 
-    // Step 3: Generate the README
+    // Step 3: Generate the README.
+    updateActivity("Generating README with Gemini...", "The AI is analyzing the indexed project and writing documentation.");
     status.textContent = "Generating README with Gemini...";
 
     const response = await fetch(`${API_URL}/generate-readme`, {
@@ -185,34 +250,77 @@ generateReadmeButton.addEventListener("click", async () => {
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(
-        data.detail || "README generation failed."
-      );
+      throw new Error(data.detail || "README generation failed.");
     }
 
     if (!data.readme || !data.readme.trim()) {
       throw new Error("The backend returned an empty README.");
     }
 
-    // Step 4: Display the README
+    // Step 4: Display the README.
     generatedReadme = data.readme;
     readmePreview.textContent = generatedReadme;
     readmeSection.hidden = false;
+    copyButton.disabled = false;
     downloadButton.disabled = false;
+    copyStatus.textContent = "";
+    copyButton.textContent = "Copy README";
+    copyButton.classList.remove("copied");
 
     status.textContent = "README generated successfully!";
-
+    finishActivity(
+      "success",
+      "README generated successfully!",
+      "Your README.md is ready to preview or download."
+    );
   } catch (error) {
     console.error("README generation error:", error);
-    status.textContent = getErrorMessage(error);
-
+    const message = getErrorMessage(error);
+    status.textContent = message;
+    finishActivity("error", "README generation failed", message);
   } finally {
     generateReadmeButton.disabled = false;
-  } 
+    inspectButton.disabled = false;
+  }
 });
 
+// Copy the complete generated README to the clipboard.
+let copyFeedbackTimeout = null;
 
-// Download the generated README as a Markdown file
+copyButton.addEventListener("click", async () => {
+  if (!generatedReadme) {
+    copyStatus.textContent = "Generate a README before copying.";
+    return;
+  }
+
+  copyButton.disabled = true;
+  copyStatus.textContent = "Copying README...";
+
+  try {
+    // The popup runs in a secure chrome-extension:// context.
+    await navigator.clipboard.writeText(generatedReadme);
+
+    copyButton.textContent = "Copied!";
+    copyButton.classList.add("copied");
+    copyStatus.textContent = "Complete README copied to clipboard.";
+
+    if (copyFeedbackTimeout !== null) {
+      clearTimeout(copyFeedbackTimeout);
+    }
+    copyFeedbackTimeout = setTimeout(() => {
+      copyButton.textContent = "Copy README";
+      copyButton.classList.remove("copied");
+      copyFeedbackTimeout = null;
+    }, 2000);
+  } catch (error) {
+    console.error("Clipboard copy error:", error);
+    copyStatus.textContent = "Could not copy automatically. Please select the README text and copy it manually.";
+  } finally {
+    copyButton.disabled = false;
+  }
+});
+
+// Download the generated README as a Markdown file.
 downloadButton.addEventListener("click", () => {
   if (!generatedReadme) {
     status.textContent = "Generate a README before downloading.";
@@ -249,4 +357,3 @@ function getErrorMessage(error) {
 
   return error.message || "Something went wrong.";
 }
-  

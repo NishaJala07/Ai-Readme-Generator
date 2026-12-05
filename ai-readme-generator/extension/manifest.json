@@ -3,10 +3,24 @@
   "name": "AI README Generator",
   "version": "0.1.0",
   "description": "Generate project README files from GitHub repositories.",
-  "permissions": ["activeTab"],
-  "host_permissions": ["http://127.0.0.1:8000/*"],
+  "permissions": [
+    "activeTab",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8000/*"
+  ],
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
   "action": {
-    "default_title": "AI README Generator",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
   }
 }
